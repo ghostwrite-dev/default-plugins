@@ -18,7 +18,11 @@ fn mounted(project: &str, path: &Path) -> Option<PathBuf> {
 /// The project's environment: `$VIRTUAL_ENV`, or a `.venv` / `venv` in the folder
 /// the server's started in or one above it, in the project.
 fn env(project: &str, root: &str) -> Option<PathBuf> {
-    let has_python = |venv: &Path| mounted(project, venv).is_some_and(|here| here.join("bin/python").exists());
+    // uv's `bin/python` is a link out of the project, which the sandbox can't follow:
+    // the link itself, or the `pyvenv.cfg` every virtualenv has, says it's one.
+    let has_python = |venv: &Path| {
+        mounted(project, venv).is_some_and(|here| here.join("bin/python").symlink_metadata().is_ok() || here.join("pyvenv.cfg").is_file())
+    };
     // One that's active elsewhere can't be looked in: it's taken at its word.
     let active = std::env::var_os("VIRTUAL_ENV").map(PathBuf::from).filter(|venv| !venv.as_os_str().is_empty());
     let active = active.filter(|venv| mounted(project, venv).is_none() || has_python(venv));
